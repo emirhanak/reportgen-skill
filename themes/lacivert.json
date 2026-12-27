@@ -1,0 +1,8 @@
+{
+  "name": "Lacivert",
+  "note": "Finance, public sector, audit: neutral navy.",
+  "brand": "#1D3A6E",
+  "ink": "#171E2B",
+  "categorical": ["#2A55A8", "#C9741A", "#8A3F8F", "#3F8F4F"],
+  "fonts": {"heading": "Archivo-Narrow", "body": "PublicSans"}
+}

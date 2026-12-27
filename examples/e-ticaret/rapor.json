@@ -1,0 +1,185 @@
+{
+  "meta": {
+    "title": "Satış, iptal ve kârlılık raporu",
+    "subtitle": "Altı ayın sonucu: nerede kazandık, siparişi neden iptal ettik, parayı hangi stok bağlıyor",
+    "org": "Örnek Mağaza",
+    "period": "1 Temmuz – 27 Aralık 2026",
+    "date": "2026-12-27",
+    "author": "Veri ekibi",
+    "footer": "Örnek veri. Gerçek bir işletmeye ait değildir.",
+    "locale": "tr",
+    "currency": "TRY",
+    "file": "Ornek-E-Ticaret-Raporu"
+  },
+  "theme": "petrol",
+  "sources": {
+    "siparis": {
+      "file": "siparisler.csv", "label": "Sipariş dökümü", "number_locale": "tr",
+      "types": {"tarih": "date", "tutar": "number", "maliyet": "number", "komisyon": "number", "kargo": "number"},
+      "derive": {"kar": "tutar - maliyet - komisyon - kargo"}
+    },
+    "stok": {
+      "file": "stok.csv", "label": "Stok listesi", "number_locale": "tr",
+      "types": {"stok_adet": "number", "satis_30_gun": "number", "birim_maliyet": "number"},
+      "derive": {"stok_degeri": "stok_adet * birim_maliyet", "yeterlilik_ay": "stok_adet / satis_30_gun"}
+    }
+  },
+  "datasets": {
+    "gunluk": {"from": "siparis", "group": "day:tarih", "agg": {"adet": "count"}, "sort": "day"},
+    "aylik": {
+      "from": "siparis", "group": "month:tarih", "sort": "month",
+      "agg": {"siparis": "count", "iptal": {"fn": "count", "where": [["durum", "=", "İptal"]]}, "ciro": {"fn": "sum:tutar", "where": [["durum", "=", "Teslim"]]}, "kar": {"fn": "sum:kar", "where": [["durum", "=", "Teslim"]]}},
+      "calc": {"iptal_orani": "iptal / siparis"}
+    },
+    "nedenler": {
+      "from": "siparis", "where": [["durum", "=", "İptal"]], "group": "iptal_nedeni",
+      "agg": {"adet": "count", "tutar": "sum:tutar"}, "sort": "-adet"
+    },
+    "nedenler_pay": {"from": "siparis", "where": [["durum", "=", "İptal"], ["iptal_nedeni", "in", ["Rafta bulunamadı", "Mağazada satılmış"]]], "group": "iptal_nedeni", "agg": {"adet": "count"}},
+    "neden_ay": {"from": "siparis", "where": [["durum", "=", "İptal"]], "group": ["iptal_nedeni", "month:tarih"], "agg": {"adet": "count"}},
+    "kategori": {
+      "from": "siparis", "group": "kategori", "sort": "-kar",
+      "agg": {
+        "siparis": "count",
+        "ciro": {"fn": "sum:tutar", "where": [["durum", "=", "Teslim"]]},
+        "kar": {"fn": "sum:kar", "where": [["durum", "=", "Teslim"]]},
+        "iade": {"fn": "count", "where": [["durum", "=", "İade"]]},
+        "iptal": {"fn": "count", "where": [["durum", "=", "İptal"]]}
+      },
+      "calc": {"marj": "kar / ciro", "iade_orani": "iade / siparis", "iptal_orani": "iptal / siparis"}
+    },
+    "stok_yavas": {"from": "stok", "sort": "-stok_degeri"}
+  },
+  "metrics": {
+    "siparis": {"from": "siparis", "agg": "count", "format": "int", "label": "Sipariş"},
+    "teslim": {"from": "siparis", "where": [["durum", "=", "Teslim"]], "agg": "count", "format": "int"},
+    "ciro": {"from": "siparis", "where": [["durum", "=", "Teslim"]], "agg": "sum:tutar", "format": "moneyc", "label": "Teslim edilen ciro", "define": "Müşteride kalan siparişlerin satış tutarı. İptal ve iadeler dahil değildir."},
+    "maliyet": {"from": "siparis", "where": [["durum", "=", "Teslim"]], "agg": "sum:maliyet", "format": "moneyc"},
+    "komisyon": {"from": "siparis", "where": [["durum", "=", "Teslim"]], "agg": "sum:komisyon", "format": "moneyc"},
+    "kargo": {"from": "siparis", "where": [["durum", "=", "Teslim"]], "agg": "sum:kargo", "format": "moneyc"},
+    "kar": {"calc": "ciro - maliyet - komisyon - kargo", "format": "moneyc", "label": "Kalan kâr", "define": "Teslim edilen cirodan ürün maliyeti, pazaryeri komisyonu ve kargo düşüldükten sonra kalan. Vergi, kira ve personel düşülmemiştir."},
+    "marj": {"calc": "kar / ciro", "format": "pct1", "label": "Kâr oranı"},
+    "yuz_liradan": {"calc": "marj * 100", "format": "money0"},
+    "iptal": {"from": "siparis", "where": [["durum", "=", "İptal"]], "agg": "count", "format": "int", "label": "İptal"},
+    "iptal_tutar": {"from": "siparis", "where": [["durum", "=", "İptal"]], "agg": "sum:tutar", "format": "moneyc"},
+    "iptal_orani": {"calc": "iptal / siparis", "format": "pct1", "label": "İptal oranı", "define": "Bizim iptal ettiğimiz siparişlerin, aynı dönemde gelen bütün siparişlere oranı."},
+    "iade": {"from": "siparis", "where": [["durum", "=", "İade"]], "agg": "count", "format": "int"},
+    "iade_orani": {"calc": "iade / siparis", "format": "pct1", "label": "İade oranı", "define": "Müşterinin geri gönderdiği siparişlerin bütün siparişlere oranı."},
+    "tepe_ay": {"from": "aylik", "pick": "max:iptal_orani", "field": "month", "format": "monthlong"},
+    "tepe_oran": {"from": "aylik", "pick": "max:iptal_orani", "field": "iptal_orani", "format": "pct1"},
+    "son_oran": {"from": "aylik", "pick": "last", "field": "iptal_orani", "format": "pct1"},
+    "kasim_oran": {"from": "aylik", "pick": "month=2026-11", "field": "iptal_orani", "format": "pct1"},
+    "ilk_neden": {"from": "nedenler", "pick": "first", "field": "iptal_nedeni"},
+    "stok_kaynakli": {"from": "siparis", "where": [["iptal_nedeni", "in", ["Rafta bulunamadı", "Mağazada satılmış"]]], "agg": "count", "format": "int"},
+    "stok_kaynakli_pay": {"calc": "stok_kaynakli / iptal", "format": "pct0"},
+    "hedef_iptal": {"value": 0.02, "why": "Yönetimin belirlediği üst sınır", "format": "pct0"},
+    "en_karli": {"from": "kategori", "pick": "first", "field": "kategori"},
+    "en_karli_kar": {"from": "kategori", "pick": "first", "field": "kar", "format": "moneyc"},
+    "ayakkabi_marj": {"from": "kategori", "pick": "kategori=Ayakkabı", "field": "marj", "format": "pct1"},
+    "ayakkabi_iade": {"from": "kategori", "pick": "kategori=Ayakkabı", "field": "iade_orani", "format": "pct0"},
+    "stok_degeri": {"from": "stok", "agg": "sum:stok_degeri", "format": "moneyc", "label": "Stokta bağlı para"},
+    "yavas_deger": {"from": "stok", "where": [["yeterlilik_ay", ">", 9]], "agg": "sum:stok_degeri", "format": "moneyc"},
+    "indirim_deger": {"from": "stok", "where": [["grup", "in", ["Tişört", "Aksesuar", "Gömlek"]]], "agg": "sum:stok_degeri", "format": "moneyc"},
+    "yavas_grup": {"from": "stok", "where": [["yeterlilik_ay", ">", 9]], "agg": "count", "format": "int"},
+    "yavas_pay": {"calc": "yavas_deger / stok_degeri", "format": "pct0"},
+    "stok_adet": {"from": "stok", "agg": "sum:stok_adet", "format": "int"},
+    "satis_adet": {"from": "stok", "agg": "sum:satis_30_gun", "format": "int"},
+    "stok_ay": {"calc": "stok_adet / satis_adet", "format": "num1"},
+    "orta_satis": {"value": 60, "why": "Hızlı ve yavaş satışı ayıran sınır (30 günde 60 adet)", "format": "int"},
+    "orta_stok": {"value": 450, "why": "Yüksek stok sınırı (450 adet)", "format": "int"}
+  },
+  "checks": [
+    {"name": "Durumlar toplamı siparişe eşit", "left": "teslim + iptal + iade", "right": "siparis"},
+    {"name": "Kâr kalemleri ciroya eşit", "left": "kar + maliyet + komisyon + kargo", "right": "ciro"}
+  ],
+  "cover": {
+    "answer": "Siparişlerin {{iptal_orani}} kadarını biz iptal ettik. Bu iptallerin {{stok_kaynakli_pay}} kadarı yanlış stok kaydından geliyor; yani düzeltebiliriz.",
+    "series": {"data": "gunluk", "field": "adet", "label": "day", "label_format": "datelong", "format": "int", "unit": "sipariş"}
+  },
+  "blocks": [
+    {
+      "type": "summary",
+      "headline": "Kazanan bir iş var; en ucuz iyileştirme, stokta olmayanı satmayı bırakmak",
+      "kpis": [
+        {"metric": "ciro", "spark": {"data": "aylik", "field": "ciro"}, "explain": "Müşteride kalan satışların tutarı. Çizgi, ay ay gidişi gösterir."},
+        {"metric": "kar", "spark": {"data": "aylik", "field": "kar"}, "explain": "Her yüz liralık satıştan elde kalan: {{yuz_liradan}}."},
+        {"metric": "iptal_orani", "compare": {"metric": "hedef_iptal", "mode": "pp", "good": "down", "label": "{{hedef_iptal}} olan üst sınıra göre"}, "explain": "{{siparis}} siparişin {{iptal}} tanesini biz iptal ettik."},
+        {"metric": "stok_degeri", "explain": "Depo ve raftaki ürünlerin alış maliyeti. Bu hızla {{stok_ay}} ayda biter."}
+      ],
+      "findings": [
+        {"title": "İptalin ana sebebi müşteri değil, stok kaydı", "text": "{{iptal}} iptalin {{stok_kaynakli}} tanesinde ürün ya rafta yoktu ya da mağazada satılmıştı."},
+        {"title": "{{tepe_ay}} en kötü aydı, sonra toparlandı", "text": "Oran {{tepe_oran}} ile tepe yaptı, son ayda {{son_oran}} oldu."},
+        {"title": "Ayakkabı satıyor ama az bırakıyor", "text": "Kâr oranı {{ayakkabi_marj}}. Siparişlerin {{ayakkabi_iade}} kadarı da iade ediliyor."},
+        {"title": "Stoktaki paranın {{yavas_pay}} kadarı yavaş ürünlerde", "text": "{{yavas_grup}} ürün grubu bugünkü hızla dokuz aydan uzun sürede satılır."}
+      ],
+      "decision": ["Haftalık raf sayımına bir kişi ayrılsın mı?", "Sayım, iptallerin en büyük iki sebebini hedefler. Etkisi dört haftada ölçülebilir."]
+    },
+    {"type": "toc"},
+    {
+      "type": "section", "new_page": true, "title": "Siparişi neden iptal ettik?",
+      "lede": "İptal, müşterinin parasını ödediği ürünü gönderemediğimiz anlamına gelir. Satışı kaybederiz, pazaryeri ceza keser, mağaza puanı düşer.",
+      "blocks": [
+        {"type": "chart", "kind": "columns", "title": "İptal oranı {{tepe_ay}} ayında {{tepe_oran}} oldu; son ay sınıra yaklaştı", "subtitle": "Gelen siparişlerin yüzde kaçını iptal ettik, aylık", "data": "aylik", "label": "month", "label_format": "month", "value": "iptal_orani", "format": "pct1", "highlight": "max", "tone": "bad", "height": 118, "reference": {"metric": "hedef_iptal", "label": "Üst sınır", "format": "pct0"}, "read": "Sütun kesikli çizginin üstündeyse o ay sınırı aştık demektir."},
+        {"type": "columns", "columns": [
+          [{"type": "chart", "kind": "bars", "title": "İki sebep, iptallerin {{stok_kaynakli_pay}} kadarı", "subtitle": "İptal edilen sipariş sayısı", "data": "nedenler", "label": "iptal_nedeni", "value": "adet", "highlight": ["Rafta bulunamadı", "Mağazada satılmış"], "tone": "bad", "read": "Kırmızı çubuklar stok kaydının yanlış olduğu durumlar."}],
+          [{"type": "chart", "kind": "heatmap", "title": "Sorun sonbaharda yoğunlaştı", "subtitle": "Aynı iptaller, ay ay", "data": "neden_ay", "row": "iptal_nedeni", "column": "month", "column_format": "month", "value": "adet", "tone": "bad", "read": "Koyu kutu, o ay o sebepten daha çok iptal olduğunu gösterir."}]
+        ]},
+        {"type": "callout", "tone": "info", "title": "Bu ne demek?", "text": "Sistem “bir tane var” dediğinde ürün gerçekten rafta olmalı. İptallerin çoğu bu cümle yanlış olduğu için çıkıyor. Fiyatı ya da reklamı değiştirmek bunu düzeltmez."}
+      ]
+    },
+    {
+      "type": "section", "new_page": true, "title": "Yüz liralık satıştan elimizde ne kaldı?",
+      "lede": "Teslim ettiğimiz her yüz liralık üründen {{yuz_liradan}} kaldı. Kira, personel ve vergi bu paradan ödenir.",
+      "blocks": [
+        {"type": "chart", "kind": "waterfall", "title": "Paranın yarısından çoğu ürünün alışına gidiyor", "subtitle": "Teslim edilen siparişler, altı aylık toplam", "format": "moneyc", "height": 128,
+         "steps": [{"label": "Satış tutarı", "metric": "ciro"}, {"label": "Ürün maliyeti", "metric": "maliyet", "kind": "subtract"}, {"label": "Pazaryeri komisyonu", "metric": "komisyon", "kind": "subtract"}, {"label": "Kargo", "metric": "kargo", "kind": "subtract"}, {"label": "Kalan kâr", "metric": "kar"}],
+         "read": "Soldaki sütundan başlayın; her kırmızı parça bir gideri düşer, sağda kalan bizim kârımız."},
+        {"type": "table", "title": "{{en_karli}} en çok kazandıran grup: {{en_karli_kar}}", "subtitle": "Ürün grupları, kâra göre sıralı", "data": "kategori",
+         "columns": [
+           {"field": "kategori", "label": "Ürün grubu", "width": 20},
+           {"field": "siparis", "label": "Sipariş", "format": "int"},
+           {"field": "ciro", "label": "Teslim edilen ciro", "format": "money0"},
+           {"field": "kar", "label": "Kalan kâr", "format": "money0", "style": "bar", "width": 25},
+           {"field": "marj", "label": "Kâr oranı", "format": "pct1", "style": "state", "good": 0.18, "bad": 0.08},
+           {"field": "iade_orani", "label": "İade oranı", "format": "pct1", "style": "heat", "tone": "bad"},
+           {"field": "iptal_orani", "label": "İptal oranı", "format": "pct1", "style": "heat", "tone": "bad"}
+         ],
+         "total": {"siparis": "siparis", "ciro": "ciro", "kar": "kar", "marj": "marj", "iade_orani": "iade_orani", "iptal_orani": "iptal_orani"},
+         "read": "Çubuk ne kadar uzunsa o grup o kadar çok kazandırdı. İade ve iptalde koyu renk kötüdür."}
+      ]
+    },
+    {
+      "type": "section", "new_page": true, "title": "Para hangi stokta bekliyor?",
+      "lede": "Stokta {{stok_degeri}} değerinde ürün var. Hızlı satan grupta stok iyidir; yavaş satan grupta para uyur.",
+      "blocks": [
+        {"type": "chart", "kind": "scatter", "title": "Tişört, Aksesuar ve Gömlek çok stoklu ama yavaş", "subtitle": "Her nokta bir ürün grubu. Satış adedi mağaza ve internet toplamıdır; Tişört ve Elbise yalnız mağazada satılır", "data": "stok_yavas", "label": "grup",
+         "x": {"field": "satis_30_gun", "name": "Son otuz günde satılan adet", "format": "int"}, "y": {"field": "stok_adet", "name": "Stoktaki adet", "format": "int"},
+         "split_x": "orta_satis", "split_y": "orta_stok", "quadrants": ["Fazla stok: indirim düşün", "Doğru stok", "Az stok, az satış", "Bitebilir: sipariş ver"], "highlight": ["Tişört", "Aksesuar", "Gömlek"], "tone": "bad", "height": 190,
+         "read": "Yukarı çıktıkça stok, sağa gittikçe satış artar. Sol üst köşe paranın beklediği yer."},
+        {"type": "table", "title": "Yavaş gruplar bugünkü hızla dokuz aydan uzun sürede biter", "subtitle": "Stok değerine göre sıralı, alış maliyetiyle", "data": "stok_yavas",
+         "columns": [
+           {"field": "grup", "label": "Ürün grubu", "width": 22},
+           {"field": "stok_adet", "label": "Stok adedi", "format": "int"},
+           {"field": "satis_30_gun", "label": "Aylık satış", "format": "int"},
+           {"field": "stok_degeri", "label": "Bağlı para", "format": "money0", "style": "bar", "width": 32},
+           {"field": "yeterlilik_ay", "label": "Kaç ay yeter", "format": "num1", "style": "state", "good": 5, "bad": 9}
+         ],
+         "total": {"stok_adet": "sum", "satis_30_gun": "sum", "stok_degeri": "sum", "yeterlilik_ay": "stok_ay"}}
+      ]
+    },
+    {
+      "type": "section", "new_page": true, "title": "Ne yapalım?",
+      "lede": "Etkisi en yüksek, başlaması en kolay işten başlayarak sıralandı.",
+      "blocks": [
+        {"type": "actions", "items": [
+          {"priority": "high", "do": "En pahalı ve tek adet kalan ürünleri her hafta say", "why": "İptallerin {{stok_kaynakli_pay}} kadarı rafta olmayan üründen çıktı. Tek adet kalan üründe yapılan hata doğrudan iptaldir.", "owner": "Mağaza sorumlusu", "due": "İlk sayım bu cuma", "impact": "En büyük iki sebep azalır", "measure": "Aylık iptal oranı {{hedef_iptal}} altında"},
+          {"priority": "high", "do": "Mağazada satılan ürünü aynı gün internetten düş", "why": "Kasada satılan ürün internette açık kaldığı sürece ikinci kez satılıyor.", "owner": "Yazılım ekibi", "due": "İki hafta", "impact": "Çift satış biter", "measure": "“Mağazada satılmış” iptali sıfır"},
+          {"priority": "medium", "do": "Tişört, Aksesuar ve Gömlek için indirim planı yap", "why": "Bu üç grupta {{indirim_deger}} bekliyor. Her biri bugünkü hızla dokuz aydan uzun sürede biter.", "owner": "Satın alma", "due": "Ocak sonu", "impact": "Bekleyen para nakde döner", "measure": "Kaç ay yeter değeri altının altında"},
+          {"priority": "low", "do": "Ayakkabıda beden tablosunu yenile", "why": "İade oranı {{ayakkabi_iade}} ve kâr zaten düşük.", "owner": "Ürün ekibi", "due": "Şubat", "measure": "Ayakkabı iade oranı"}
+        ]},
+        {"type": "callout", "tone": "warn", "title": "Bu rapor neyi söyleyemez?", "text": "Kâr rakamında kira, personel, vergi ve reklam yoktur. İade edilen siparişlerin kargo masrafı da ayrıca hesaplanmadı; gerçek kâr burada yazandan düşüktür."}
+      ]
+    },
+    {"type": "method"}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Bordo",
+  "note": "Board papers and annual reviews: bookish serif headings, deep red brand.",
+  "brand": "#7A1F33",
+  "ink": "#26191C",
+  "categorical": ["#9B2C3F", "#2E6FA8", "#C08A1E", "#4E7F3A"],
+  "fonts": {"heading": "Literata", "body": "PublicSans"}
+}

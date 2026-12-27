@@ -1,0 +1,45 @@
+{
+  "meta": {"title": "Customer support review", "subtitle": "Second half of 2026: waiting times, first-contact resolution and where to add people", "org": "Meridian Care", "period": "July – December 2026", "date": "2026-12-27", "author": "Service analytics", "footer": "Sample data. Not a real organisation.", "locale": "en", "currency": "USD", "file": "Sample-Service-Report"},
+  "theme": "marka.json",
+  "sources": {"support": {"file": "support.csv", "label": "Weekly support log", "number_locale": "en", "types": {"week": "date", "contacts": "number", "solved_first_time": "number", "wait_minutes": "number"}}},
+  "datasets": {
+    "weekly": {"from": "support", "group": "week:week", "sort": "week", "agg": {"contacts": "sum:contacts", "solved": "sum:solved_first_time", "wait": "sum:wait_minutes",
+      "dw": {"fn": "sum:wait_minutes", "where": [["team", "=", "Delivery"]]}, "dc": {"fn": "sum:contacts", "where": [["team", "=", "Delivery"]]},
+      "tw": {"fn": "sum:wait_minutes", "where": [["team", "=", "Technical"]]}, "tc": {"fn": "sum:contacts", "where": [["team", "=", "Technical"]]},
+      "bw": {"fn": "sum:wait_minutes", "where": [["team", "=", "Billing"]]}, "bc": {"fn": "sum:contacts", "where": [["team", "=", "Billing"]]}},
+      "calc": {"avg_wait": "wait / contacts", "delivery": "dw / dc", "technical": "tw / tc", "billing": "bw / bc"}},
+    "team": {"from": "support", "group": "team", "sort": "-wait_avg", "agg": {"contacts": "sum:contacts", "solved": "sum:solved_first_time", "wait": "sum:wait_minutes"}, "calc": {"open": "contacts - solved", "rate": "solved / contacts", "wait_avg": "wait / contacts"}},
+    "quarter": {"from": "support", "group": "quarter:week", "sort": "quarter", "agg": {"billing": {"fn": "sum:contacts", "where": [["team", "=", "Billing"]]}, "delivery": {"fn": "sum:contacts", "where": [["team", "=", "Delivery"]]}, "technical": {"fn": "sum:contacts", "where": [["team", "=", "Technical"]]}}}
+  },
+  "metrics": {
+    "contacts": {"from": "support", "agg": "sum:contacts", "format": "int", "label": "Customer contacts"},
+    "solved": {"from": "support", "agg": "sum:solved_first_time"},
+    "wait": {"from": "support", "agg": "sum:wait_minutes"},
+    "avg_wait": {"calc": "wait / contacts", "format": "num1", "label": "Average wait, minutes", "define": "Total waiting minutes divided by total contacts, so busy weeks count for more."},
+    "rate": {"calc": "solved / contacts", "format": "pct0", "label": "Solved at first contact", "define": "Contacts closed without the customer having to come back."},
+    "first_wait": {"from": "weekly", "pick": "first", "field": "delivery", "format": "num0"},
+    "last_wait": {"from": "weekly", "pick": "last", "field": "delivery", "format": "num0"},
+    "slowest": {"from": "team", "pick": "first", "field": "team"},
+    "slowest_wait": {"from": "team", "pick": "first", "field": "wait_avg", "format": "num0"},
+    "slowest_open": {"from": "team", "pick": "first", "field": "open", "format": "int"},
+    "target": {"value": 12, "why": "Waiting-time limit in the customer promise, minutes", "format": "int"}
+  },
+  "cover": {"answer": "Delivery waits are falling. {{slowest}} has not improved, and it is where customers wait longest.", "series": {"data": "weekly", "field": "contacts", "label": "week", "label_format": "date", "format": "int", "unit": "contacts"}},
+  "blocks": [
+    {"type": "summary", "headline": "Delivery is improving; put the next two hires in {{slowest}}",
+     "kpis": [{"metric": "contacts", "spark": {"data": "weekly", "field": "contacts"}, "explain": "Calls, chats and emails together."}, {"metric": "avg_wait", "compare": {"metric": "target", "mode": "pct", "good": "down", "label": "against the {{target}} minute promise"}, "explain": "From first message to first human answer."}, {"metric": "rate", "explain": "The rest had to contact us again."}],
+     "findings": [{"title": "Delivery wait fell from {{first_wait}} to {{last_wait}} minutes", "text": "The drop runs across the whole half-year, not one good month."}, {"title": "{{slowest}} customers wait {{slowest_wait}} minutes", "text": "It also leaves the most unsolved contacts: {{slowest_open}}."}],
+     "decision": "Approve two hires for {{slowest}}. Delivery keeps its team: it is still above the {{target}} minute promise."},
+    {"type": "chart", "kind": "lines", "title": "Delivery improved while {{slowest}} stood still", "subtitle": "Average wait in minutes, weekly", "data": "weekly", "label": "week", "label_format": "date", "series": [{"field": "technical", "name": "Technical"}, {"field": "delivery", "name": "Delivery"}, {"field": "billing", "name": "Billing"}], "format": "num0", "height": 135, "read": "Lower is better. A falling line means customers wait less."},
+    {"type": "section", "new_page": true, "title": "Where the work is", "lede": "Four teams, very different queues. The table shows both speed and quality.",
+     "blocks": [
+       {"type": "table", "title": "{{slowest}} is slowest and solves the least at first contact", "subtitle": "All weeks, sorted by average wait", "data": "team",
+        "columns": [{"field": "team", "label": "Team", "width": 18}, {"field": "contacts", "label": "Contacts", "format": "int", "style": "bar", "width": 32}, {"field": "wait_avg", "label": "Average wait", "format": "num1", "style": "state", "good": 12, "bad": 20}, {"field": "rate", "label": "Solved first time", "format": "pct0", "style": "heat"}, {"field": "open", "label": "Came back", "format": "int"}],
+        "total": {"contacts": "sum", "wait_avg": "avg_wait", "rate": "rate", "open": "sum"}},
+       {"type": "columns", "columns": [
+         [{"type": "chart", "kind": "columns", "title": "Delivery brings the most contacts", "subtitle": "Three of the four teams; the last quarter is not finished", "data": "quarter", "label": "quarter", "series": [{"field": "billing", "name": "Billing"}, {"field": "delivery", "name": "Delivery"}, {"field": "technical", "name": "Technical"}], "format": "compact", "height": 105, "read": "Taller column, more contacts. Account is in the table above."}],
+         [{"type": "chart", "kind": "stack", "title": "Most contacts close the first time", "subtitle": "Share of contacts per team", "data": "team", "label": "team", "series": [{"field": "solved", "name": "Solved", "tone": "good"}, {"field": "open", "name": "Came back", "context": true}], "read": "The grey part is customers who had to ask twice."}]]},
+       {"type": "actions", "items": [{"priority": "high", "do": "Hire two people for {{slowest}}", "why": "It has the longest wait, the lowest first-time rate and no improvement in half a year.", "owner": "Head of support", "due": "January", "impact": "Shorter technical queue", "measure": "Average wait under [[15 minutes|First-quarter goal for the technical queue]]"}]}]},
+    {"type": "method"}
+  ]
+}

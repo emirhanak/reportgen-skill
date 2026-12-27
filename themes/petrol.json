@@ -1,0 +1,8 @@
+{
+  "name": "Petrol",
+  "note": "Default. Operational and commercial reports: calm blue-green ink, narrow grotesque headings.",
+  "brand": "#0B4F63",
+  "ink": "#14232B",
+  "categorical": ["#006F9A", "#C9741A", "#6B4FA3", "#3F8F4F"],
+  "fonts": {"heading": "Archivo-Narrow", "body": "PublicSans"}
+}
